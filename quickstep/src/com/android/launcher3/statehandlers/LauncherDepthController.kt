@@ -19,6 +19,7 @@ package com.android.launcher3.statehandlers
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.util.Log
+import android.view.View
 import androidx.annotation.VisibleForTesting
 import com.android.launcher3.Flags
 import com.android.launcher3.LauncherState
@@ -26,6 +27,7 @@ import com.android.launcher3.QuickstepTransitionManager
 import com.android.launcher3.R
 import com.android.launcher3.uioverrides.QuickstepLauncher
 import com.android.launcher3.util.ListenableRef
+import java.util.WeakHashMap
 
 /** Controls blur and wallpaper zoom, for the Launcher surface only. */
 class LauncherDepthController(
@@ -44,6 +46,11 @@ class LauncherDepthController(
                 blurWorkspaceDepthTargets()
             }
         }
+
+    private var lastBlurRadius = -1f
+    private var lastBlurTileMode: Shader.TileMode? = null
+    private var lastBlurEffect: RenderEffect? = null
+    private val lastAppliedEffects = WeakHashMap<View, RenderEffect?>()
 
     override fun setState(toState: LauncherState) {
         if (toState == LauncherState.NORMAL && launcher.isHomeRevealAnimationRunning) return
@@ -85,14 +92,22 @@ class LauncherDepthController(
         val minRadius = if (cosContent) {
             launcher.resources.getDimension(R.dimen.cos_content_blur_min_radius)
         } else 0f
-        val blurEffect =
-            if (shouldBlurWorkspace && radius > minRadius)
-                RenderEffect.createBlurEffect(
-                    radius,
-                    radius,
-                    if (cosContent) Shader.TileMode.CLAMP else Shader.TileMode.DECAL,
-                ) // If blur is not desired, clear the blur effect from the depth targets.
-            else null
+        val quantizedRadius =
+            if (shouldBlurWorkspace && radius > minRadius) Math.round(radius * 0.5f) * 2f
+            else 0f
+        val tileMode = if (cosContent) Shader.TileMode.CLAMP else Shader.TileMode.DECAL
+        val effectiveRadius = if (quantizedRadius > minRadius) quantizedRadius else 0f
+        if (effectiveRadius != lastBlurRadius || tileMode != lastBlurTileMode) {
+            lastBlurRadius = effectiveRadius
+            lastBlurTileMode = tileMode
+            lastBlurEffect =
+                if (effectiveRadius > 0f) {
+                    RenderEffect.createBlurEffect(effectiveRadius, effectiveRadius, tileMode)
+                } else {
+                    null // If blur is not desired, clear the blur effect from the depth targets.
+                }
+        }
+        val blurEffect = lastBlurEffect
         // COS keeps its dock sharp while a closing app lands on home, but the dock blurs with
         // the rest of home behind the app drawer. The hotseat keeps a clear margin above its
         // search pill, so that blur fades out inside it instead of being cut off.
@@ -120,7 +135,11 @@ class LauncherDepthController(
                 " mLauncher.getDepthBlurTargets(): ${launcher.depthBlurTargets}",
         )
         launcher.depthBlurTargets.forEach {
-            it.setRenderEffect(if (it === launcher.hotseat) hotseatBlurEffect else blurEffect)
+            val targetEffect = if (it === launcher.hotseat) hotseatBlurEffect else blurEffect
+            if (!lastAppliedEffects.containsKey(it) || lastAppliedEffects[it] !== targetEffect) {
+                it.setRenderEffect(targetEffect)
+                lastAppliedEffects[it] = targetEffect
+            }
         }
         return shouldBlurWorkspace
     }

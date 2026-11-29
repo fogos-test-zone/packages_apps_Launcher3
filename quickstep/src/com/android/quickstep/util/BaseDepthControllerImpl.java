@@ -315,9 +315,9 @@ public class BaseDepthControllerImpl<
                     wallpaperZoom / Math.max(0.01f, appDepth), 0f, 1f);
         }
         wallpaperZoom = allowZoom ? wallpaperZoom : 1f;
-        // The explicit wallpaper animation eases out slowly, so skipping changes under 0.01
-        // would move the wallpaper in visible steps near its end; send every frame of it.
-        float zoomThreshold = Float.isNaN(mAnimatedWallpaperDepth.value) ? 0.01f : 0f;
+        // Throttle minor sub-step wallpaper zoom updates so slow ease-out tails don't flood
+        // WallpaperManager with per-frame Binder IPCs while keeping endpoints exact.
+        float zoomThreshold = Float.isNaN(mAnimatedWallpaperDepth.value) ? 0.01f : 0.004f;
         boolean wallpaperZoomChanged = Math.abs(wallpaperZoom - mLastWallpaperZoom) > zoomThreshold
                 || (wallpaperZoom != mLastWallpaperZoom && (wallpaperZoom == 0f || wallpaperZoom == 1f));
         if (windowToken != null && wallpaperZoomChanged) {

@@ -227,10 +227,9 @@ constructor(
             if (!cos) {
                 depthController?.pauseBlursOnWindows(true)
             } else {
-                // Blur home's own content with the wallpaper as well; a blur layer would also blur
-                // the icon the window turns into. The blur thins out with the whole depth curve
-                // rather than holding until the depth is nearly gone.
-                depthController?.blurWorkspaceWithWallpaper = true
+                // Keep workspace unblurred in HWUI during app close so Launcher's RenderThread
+                // doesn't run a per-frame RenderEffect blur alongside SurfaceFlinger's wallpaper
+                // blur; depth alone still drives SurfaceFlinger wallpaper blur.
                 depthController?.setFullBlurDepth(LauncherState.BACKGROUND_APP.getDepth(launcher))
                 if (cos) {
                     // OP13 Brave swipe-home layer trace: wallpaper takes ~900ms on omega=7,
